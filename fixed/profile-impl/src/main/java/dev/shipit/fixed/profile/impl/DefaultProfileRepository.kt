@@ -18,7 +18,7 @@ internal class DefaultProfileRepository : ProfileApi {
     }
 
     // ./gradlew editProbe renames this to simulate an API change.
-    fun probe(): Int {
+    fun probe1(): Int {
         return 0
     }
 }

@@ -24,7 +24,7 @@ class ProfileRepository {
     }
 
     // ./gradlew editProbe renames this to simulate an API change.
-    fun probe(): Int {
+    fun probe2(): Int {
         return 0
     }
 }
