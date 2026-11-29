@@ -1,0 +1,191 @@
+{
+  "packageBase": "dev.shipit.modularizationcirculardeps",
+  "summary": "One Gradle build holding two versions of the same five-feature shop app (profile, cart, checkout, orders, search). The broken flavor is built from feature modules that depend on each other with api; the fixed flavor is built from the same features split into small api modules and impl modules. The app runs the features and shows each graph and which modules have a changed module on their compile classpath. The build itself shows Gradle's real circular dependency error and real incremental build timings (measurements.json).",
+  "breakDescription": "In :broken, cart depends on profile with api, checkout on cart, orders on checkout, search on cart. Profile needs recent orders, but adding profile -> orders closes a cycle (profile -> orders -> checkout -> cart -> profile) and Gradle fails with 'Circular dependency between the following tasks' (./gradlew :app:assembleBrokenDebug -PcloseCycle). Without that edge, a public API change in :broken:profile reruns the Kotlin compile task of all 6 modules, because api re-exports profile to everything downstream. The app shows 'Recent orders: not available' on Profile and '6 of 6 modules recompile' on the impact screen.",
+  "fixDescription": "In :fixed, each feature has a small api module (interfaces and models, no dependencies) and an impl module whose classes are internal. Impl modules depend only on api modules with implementation, and only :app sees the impls and wires them. The Order model moves from checkout into orders-api, so profile-impl can read orders through orders-api with no cycle. A change inside profile-impl reruns 2 of 10 Kotlin compile tasks (profile-impl and app); a change to the ProfileApi contract reruns 5 of 10.",
+  "reproduces": false,
+  "flows": {
+    "cap-broken-profile-no-orders": {
+      "variant": "broken",
+      "description": "Broken Profile screen: name and address, then 'Recent orders: not available' in red, with the note that adding :broken:orders would close a cycle.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Profile"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    },
+    "cap-broken-graph": {
+      "variant": "broken",
+      "description": "Broken module graph: every feature lists 'api →' edges to another feature. Tapping :broken:profile shows '6 of 6 modules recompile' with every module marked red.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Module graph"
+        },
+        {
+          "waitMs": 3500
+        },
+        {
+          "tapText": ":broken:profile"
+        },
+        {
+          "waitMs": 3500
+        }
+      ]
+    },
+    "cap-broken-blast-radius": {
+      "variant": "broken",
+      "description": "One tap from home: public API change in :broken:profile, '6 of 6 modules recompile', all modules red.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Change profile code"
+        },
+        {
+          "waitMs": 3500
+        }
+      ]
+    },
+    "cap-fixed-blast-radius": {
+      "variant": "fixed",
+      "description": "Fixed: a change inside :fixed:profile-impl shows '2 of 10 modules recompile' (profile-impl and app). Back to the graph, then a change to the :fixed:profile-api contract shows '5 of 10', the honest cost of changing a contract.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Change profile code"
+        },
+        {
+          "waitMs": 3500
+        },
+        {
+          "key": "BACK"
+        },
+        {
+          "waitMs": 2000
+        },
+        {
+          "tapText": ":fixed:profile-api"
+        },
+        {
+          "waitMs": 3500
+        }
+      ]
+    },
+    "cap-fixed-profile-orders": {
+      "variant": "fixed",
+      "description": "Fixed: place an order in Checkout, go back, open Profile. 'Recent orders: 3' in green, read through :fixed:orders-api, the feature the broken graph could not have.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Checkout"
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Place order"
+        },
+        {
+          "waitMs": 2000
+        },
+        {
+          "key": "BACK"
+        },
+        {
+          "waitMs": 1000
+        },
+        {
+          "tapText": "Profile"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    }
+  },
+  "snippets": {
+    "code-broken-api-leak": {
+      "description": "Broken cart build file: cart re-exports profile with api, so every module that compiles against cart also compiles against profile.",
+      "file": "broken/cart/build.gradle.kts",
+      "startLine": 17,
+      "endLine": 24,
+      "highlight": [
+        20
+      ]
+    },
+    "code-broken-cart-repository": {
+      "description": "Why the api is needed: CartRepository's public constructor and return type are profile classes, so consumers of cart cannot compile without profile.",
+      "file": "broken/cart/src/main/java/dev/shipit/broken/cart/CartRepository.kt",
+      "startLine": 16,
+      "endLine": 27,
+      "highlight": [
+        17,
+        20
+      ]
+    },
+    "code-cycle-switch": {
+      "description": "The one edge profile needs. With -PcloseCycle the build adds profile -> orders and Gradle fails with 'Circular dependency between the following tasks'.",
+      "file": "broken/profile/build.gradle.kts",
+      "startLine": 19,
+      "endLine": 30,
+      "highlight": [
+        25
+      ]
+    },
+    "code-fixed-impl-deps": {
+      "description": "Fixed profile-impl build file: implementation dependencies on two api modules only. Profile reads orders and there is no cycle.",
+      "file": "fixed/profile-impl/build.gradle.kts",
+      "startLine": 17,
+      "endLine": 25,
+      "highlight": [
+        20,
+        21
+      ]
+    },
+    "code-fixed-app-wiring": {
+      "description": "Only :app sees the impl modules, so it is the only place that creates the implementations and passes them in as api interfaces.",
+      "file": "app/src/fixed/java/dev/shipit/demo/FeatureHost.kt",
+      "startLine": 15,
+      "endLine": 19,
+      "highlight": [
+        19
+      ]
+    }
+  },
+  "notReproducible": [
+    "The core problem is a build-time problem, so it reproduces in Gradle on the Mac, not on the emulator. The cycle error comes from ./gradlew :app:assembleBrokenDebug -PcloseCycle (or scripts/close-cycle.sh), and the timings come from ./gradlew runs recorded in measurements.json. Film those in the terminal.",
+    "The app's module graph and 'N of M modules recompile' screens are computed in the app from a hand-copied copy of the Gradle dependencies blocks, using the api/implementation compile-classpath rule. They match the Kotlin compile tasks Gradle actually ran (6 of 6, 2 of 10, 5 of 10) but are not read from Gradle at runtime.",
+    "With Kotlin incremental compilation on (the default), the measured wall-clock gap on this small project is within noise (median 1.150 s broken vs 0.848 s fixed). The large gap (5.632 s vs 1.865 s) appears only with -Pkotlin.incremental=false, where every rerun compile task recompiles its whole module. The script must not claim the broken graph slows every local build by a large factor.",
+    "Body-only changes (no public API change) recompiled only :broken:profile even in the broken graph, so 'every build' in the title is not supported by these runs.",
+    "Synthetic code (150 generated files per feature module) stands in for real feature code; real projects of other sizes were not measured."
+  ]
+}

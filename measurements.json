@@ -1,0 +1,112 @@
+{
+  "measuredOn": "2026-11-29",
+  "question": "How long is the incremental build after a public API change in the profile feature, with feature-to-feature api dependencies (broken) versus an api/impl split (fixed)?",
+  "machine": {
+    "os": "Mac OS X 27.0 aarch64 (as reported by ./gradlew --version)",
+    "cpuModel": "CHECK: owner to fill in (sysctl was not run in this session)",
+    "cores": "CHECK",
+    "memory": "CHECK",
+    "gradle": "9.9.1",
+    "androidGradlePlugin": "9.5.2",
+    "kotlin": "2.4.21",
+    "jvm": "OpenJDK 21.0.13 (Homebrew)",
+    "gradleJvmArgs": "-Xmx3g",
+    "configurationCache": true,
+    "buildCache": false,
+    "parallel": "not set (Gradle default)"
+  },
+  "project": {
+    "brokenModules": 5,
+    "fixedModules": 9,
+    "syntheticFilesPerFeatureModule": 150,
+    "syntheticCodeNote": "./gradlew generateWeight -PfilesPerModule=150 writes the same synthetic Kotlin into broken/<feature> and fixed/<feature>-impl. Each file calls the API of the module that feature already depends on directly. api modules get no synthetic code."
+  },
+  "method": [
+    "Warm Gradle daemon. All builds run from the demo folder.",
+    "Each timed run: ./gradlew editProbe -Pprobe=<id> (untimed), then time ./gradlew :app:assemble<Flavor>Debug --console=plain.",
+    "editProbe renames a public member: probe() in broken ProfileRepository, probe() in fixed internal DefaultProfileRepository, or contractProbe() in fixed ProfileApi. Each rename is an ABI change.",
+    "Wall-clock is the 'total' from zsh time, so it includes Gradle client startup.",
+    "One warmup run per series is discarded, then 5 measured runs. The median is reported.",
+    "Incremental-off series pass -Pkotlin.incremental=false on every build in the series, as kotlinlang.org/docs/gradle-compilation-and-caches.html says to.",
+    "Kotlin compile tasks executed are counted from the --console=plain task lines without UP-TO-DATE."
+  ],
+  "series": [
+    {
+      "id": "broken-abi-incremental",
+      "variant": "broken",
+      "change": "public member renamed in :broken:profile ProfileRepository",
+      "kotlinIncremental": true,
+      "kotlinCompileTasksExecuted": 6,
+      "kotlinCompileTasksTotal": 6,
+      "rawSeconds": [0.923, 0.961, 3.094, 1.221, 1.150],
+      "medianSeconds": 1.150
+    },
+    {
+      "id": "fixed-impl-abi-incremental",
+      "variant": "fixed",
+      "change": "member renamed in internal DefaultProfileRepository (:fixed:profile-impl)",
+      "kotlinIncremental": true,
+      "kotlinCompileTasksExecuted": 2,
+      "kotlinCompileTasksTotal": 10,
+      "rawSeconds": [0.732, 0.816, 0.848, 4.543, 1.731],
+      "medianSeconds": 0.848
+    },
+    {
+      "id": "fixed-api-abi-incremental",
+      "variant": "fixed",
+      "change": "member renamed in ProfileApi (:fixed:profile-api), a contract change",
+      "kotlinIncremental": true,
+      "kotlinCompileTasksExecuted": 5,
+      "kotlinCompileTasksTotal": 10,
+      "rawSeconds": [1.155, 1.203, 0.953, 0.907, 0.899],
+      "medianSeconds": 0.953
+    },
+    {
+      "id": "broken-abi-nonincremental",
+      "variant": "broken",
+      "change": "public member renamed in :broken:profile ProfileRepository",
+      "kotlinIncremental": false,
+      "kotlinCompileTasksExecuted": 6,
+      "kotlinCompileTasksTotal": 6,
+      "rawSeconds": [5.632, 5.952, 5.304, 5.319, 6.087],
+      "medianSeconds": 5.632
+    },
+    {
+      "id": "fixed-impl-abi-nonincremental",
+      "variant": "fixed",
+      "change": "member renamed in internal DefaultProfileRepository (:fixed:profile-impl)",
+      "kotlinIncremental": false,
+      "kotlinCompileTasksExecuted": 2,
+      "kotlinCompileTasksTotal": 10,
+      "rawSeconds": [1.865, 2.008, 1.883, 1.789, 1.760],
+      "medianSeconds": 1.865
+    },
+    {
+      "id": "fixed-api-abi-nonincremental",
+      "variant": "fixed",
+      "change": "member renamed in ProfileApi (:fixed:profile-api), a contract change",
+      "kotlinIncremental": false,
+      "kotlinCompileTasksExecuted": 5,
+      "kotlinCompileTasksTotal": 10,
+      "rawSeconds": [2.365, 2.303, 2.355, 2.259, 2.584],
+      "medianSeconds": 2.355
+    }
+  ],
+  "singleObservations": [
+    {
+      "id": "broken-body-incremental",
+      "change": "function body changed in ProfileRepository.probe() (not an ABI change)",
+      "kotlinCompileTasksExecuted": 1,
+      "note": "Only :broken:profile:compileDebugKotlin ran; every downstream Kotlin compile task was UP-TO-DATE. One run, not a timed series."
+    }
+  ],
+  "findings": [
+    "With Kotlin incremental compilation on (the default), the broken graph reruns all 6 Kotlin compile tasks after a profile API change and the fixed graph reruns 2, but the wall-clock medians (1.150 s vs 0.848 s) are within run-to-run noise on this small project.",
+    "With incremental compilation off, so that each rerun task compiles its whole module, the medians are 5.632 s (broken) vs 1.865 s (fixed impl change) vs 2.355 s (fixed contract change).",
+    "Body-only changes did not recompile downstream modules even in the broken graph.",
+    "CHECK: the broken chain profile -> cart -> checkout -> orders compiles serially by dependency, while fixed impl modules depend only on api modules. Whether that ordering explains part of the gap was not isolated."
+  ],
+  "notMeasured": [
+    "Clean builds, CI runs, remote build cache, and project sizes other than 150 synthetic files per feature module."
+  ]
+}
